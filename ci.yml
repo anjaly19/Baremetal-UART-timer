@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: build and test (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false          # a failure on one target must not hide the other
+      matrix:
+        target: [arm, riscv]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchains and QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-arm qemu-system-misc \
+            gcc-arm-none-eabi gcc-riscv64-unknown-elf make
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - name: Build firmware
+        run: |
+          make TARGET=${{ matrix.target }}
+          make TARGET=${{ matrix.target }} size
+
+      - name: Run test suite in QEMU
+        run: python -m pytest tests --target ${{ matrix.target }} -v --junitxml=build/junit-${{ matrix.target }}.xml
+
+      - name: Upload firmware, serial logs and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.target }}
+          path: |
+            build/${{ matrix.target }}/firmware.elf
+            build/${{ matrix.target }}/firmware.map
+            build/test-logs/${{ matrix.target }}
+            build/junit-${{ matrix.target }}.xml

@@ -1,0 +1,5 @@
+BM-9: Fix off-by-one in readline() that corrupted the command counter
+
+A 64-character line was accepted and its NUL terminator was written one
+byte past ctx.line, clearing the low byte of ctx.commands. Reserve one
+byte for the terminator. Adds the gdb repro script and the debug report.
